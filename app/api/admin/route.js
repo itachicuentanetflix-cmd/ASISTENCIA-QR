@@ -1,7 +1,9 @@
 import { NextResponse } from 'next/server';
 import crypto from 'crypto';
 import { sql } from '@/lib/db';
+import bcrypt from 'bcryptjs';
 import { getSession } from '@/lib/auth';
+import { enc, dec } from '@/lib/secret';
 export const dynamic = 'force-dynamic';
 
 const err = (m, s = 400) => NextResponse.json({ error: m }, { status: s });
@@ -10,7 +12,7 @@ const p2 = (x) => String(x).padStart(2, '0');
 
 export async function GET() {
   if (!(await isAdmin())) return err('Solo administrador', 403);
-  const users = await sql`select u.id, u.username, u.status, to_char(u.created_at,'DD/MM/YYYY') as creado,
+  const users = await sql`select u.id, u.username, u.status, (u.pass_enc is not null) as tiene_clave, to_char(u.created_at,'DD/MM/YYYY') as creado,
       (select count(*) from students s where s.owner_id=u.id)::int as alumnos,
       (select count(*) from attendance a join students s on s.id=a.student_id where s.owner_id=u.id)::int as registros
       from users u order by u.id desc`;
@@ -29,6 +31,17 @@ export async function POST(req) {
     return NextResponse.json({ ok: true, code });
   }
   if (b.action === 'delcode') { await sql`delete from codes where code=${String(b.code)} and used_at is null`; return NextResponse.json({ ok: true }); }
+  if (b.action === 'reveal') {
+    const r = await sql`select pass_enc from users where id=${+b.id}`;
+    return NextResponse.json({ ok: true, clave: r[0]?.pass_enc ? dec(r[0].pass_enc) : null });
+  }
+  if (b.action === 'setpass') {
+    const pw = String(b.password || '');
+    if (pw.length < 6) return err('La contraseña debe tener mínimo 6 caracteres');
+    const hash = await bcrypt.hash(pw, 10);
+    await sql`update users set pass_hash=${hash}, pass_enc=${enc(pw)} where id=${+b.id}`;
+    return NextResponse.json({ ok: true });
+  }
   if (b.action === 'block') { await sql`update users set status='blocked' where id=${+b.id}`; return NextResponse.json({ ok: true }); }
   if (b.action === 'unblock') { await sql`update users set status='active' where id=${+b.id}`; return NextResponse.json({ ok: true }); }
   if (b.action === 'delete') { await sql`delete from users where id=${+b.id}`; return NextResponse.json({ ok: true }); } // borra también sus alumnos y asistencia
