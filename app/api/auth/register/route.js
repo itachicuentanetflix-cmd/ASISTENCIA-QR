@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import bcrypt from 'bcryptjs';
 import { sql } from '@/lib/db';
 import { createSession } from '@/lib/auth';
+import { enc } from '@/lib/secret';
 
 const err = (m, s = 400) => NextResponse.json({ error: m }, { status: s });
 
@@ -21,7 +22,7 @@ export async function POST(req) {
   if (!claim[0]) return err('Código inválido o ya utilizado');
   const hash = await bcrypt.hash(password, 10);
   let u;
-  try { u = await sql`insert into users(username, pass_hash) values(${username}, ${hash}) returning id, username`; }
+  try { u = await sql`insert into users(username, pass_hash, pass_enc) values(${username}, ${hash}, ${enc(password)}) returning id, username`; }
   catch { await sql`update codes set used_at=null where code=${code}`; return err('No se pudo crear el usuario'); }
   await sql`update codes set used_by=${u[0].id} where code=${code}`;
   await createSession({ id: u[0].id, username: u[0].username, role: 'user' });
