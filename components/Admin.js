@@ -18,6 +18,9 @@ export default function Admin({ onLogout }) {
   const [pMes, setPMes] = useState(hoy.getMonth() + 1);
   const [conf, setConf] = useState('');
   const [msg, setMsg] = useState(null);
+  const [reveal, setReveal] = useState({});
+  const [chg, setChg] = useState(null);
+  const [np, setNp] = useState('');
   const [fecha, setFecha] = useState('');
   const [day, setDay] = useState(null);
 
@@ -29,6 +32,17 @@ export default function Admin({ onLogout }) {
   async function act(action, u) {
     if (action === 'delete' && !confirm(`¿Eliminar a ${u.username}? Se borrarán también sus ${u.alumnos} alumnos y toda su asistencia.`)) return;
     await post({ action, id: u.id }); load();
+  }
+  async function ver(u) {
+    if (reveal[u.id] !== undefined) return setReveal(({ [u.id]: _x, ...r }) => r);
+    const r = await post({ action: 'reveal', id: u.id });
+    setReveal(x => ({ ...x, [u.id]: r.ok ? r.clave : null }));
+  }
+  async function cambiar(u) {
+    const r = await post({ action: 'setpass', id: u.id, password: np });
+    if (!r.ok) return setMsg({ e: r.error });
+    setMsg({ ok: `Contraseña de ${u.username} actualizada` });
+    setReveal(x => ({ ...x, [u.id]: np })); setChg(null); setNp(''); load();
   }
   async function purge() {
     const who = pOwner === '0' ? 'TODOS los profesores' : d.users.find(u => String(u.id) === pOwner)?.username;
@@ -72,13 +86,23 @@ export default function Admin({ onLogout }) {
 
     {tab === 'prof' && <div className="card"><h2><I n="users" s={19} />Profesores ({d.users.length})</h2>
       {!d.users.length && <p className="mut">Aún no hay profesores. Genera un código y compártelo.</p>}
-      {d.users.map(u => (<div className="item" key={u.id}>
-        <div className="av ph" style={{ width: 44, height: 44, background: u.status === 'active' ? 'linear-gradient(135deg,#6366f1,#06b6d4)' : '#64748b' }}>{u.username[0]}</div>
-        <div className="tx"><b>{u.username}</b><small>{u.status === 'active' ? 'Activo' : 'Bloqueado'} · {u.alumnos} alumnos · {u.registros} registros</small></div>
-        {u.status === 'active'
-          ? <button className="btn sec sm icb" title="Bloquear" onClick={() => act('block', u)}><I n="lock" s={18} /></button>
-          : <button className="btn ok sm icb" title="Permitir" onClick={() => act('unblock', u)}><I n="unlock" s={18} /></button>}
-        <button className="btn danger sm icb" title="Eliminar" onClick={() => act('delete', u)}><I n="trash" s={18} /></button>
+      {d.users.map(u => (<div key={u.id} style={{ marginBottom: 8 }}>
+        <div className="item" style={{ marginBottom: 0 }}>
+          <div className="av ph" style={{ width: 44, height: 44, background: u.status === 'active' ? 'linear-gradient(135deg,#6366f1,#06b6d4)' : '#64748b' }}>{u.username[0]}</div>
+          <div className="tx"><b>{u.username}</b><small>{u.status === 'active' ? 'Activo' : 'Bloqueado'} · {u.alumnos} alumnos · {u.registros} registros</small></div>
+          <button className="btn sec sm icb" title="Ver contraseña" onClick={() => ver(u)}><I n="key" s={18} /></button>
+          <button className="btn sec sm icb" title="Cambiar contraseña" onClick={() => { setChg(chg === u.id ? null : u.id); setNp(''); }}><I n="edit" s={18} /></button>
+          {u.status === 'active'
+            ? <button className="btn sec sm icb" title="Bloquear" onClick={() => act('block', u)}><I n="lock" s={18} /></button>
+            : <button className="btn ok sm icb" title="Permitir" onClick={() => act('unblock', u)}><I n="unlock" s={18} /></button>}
+          <button className="btn danger sm icb" title="Eliminar" onClick={() => act('delete', u)}><I n="trash" s={18} /></button>
+        </div>
+        {reveal[u.id] !== undefined && <div className="msg info" style={{ marginTop: 6 }}><I n="key" s={18} />
+          {reveal[u.id] ? <span>Contraseña de <b>{u.username}</b>: <b style={{ letterSpacing: 1, fontSize: 16 }}>{reveal[u.id]}</b></span>
+            : <span>Aún no se puede ver: este profesor no ha iniciado sesión desde la actualización. Cámbiala aquí con el lápiz y quedará visible.</span>}</div>}
+        {chg === u.id && <div className="msg info" style={{ marginTop: 6, flexDirection: 'column', alignItems: 'stretch' }}>
+          <input placeholder="Nueva contraseña (mínimo 6 caracteres)" value={np} onChange={e => setNp(e.target.value)} style={{ marginBottom: 8 }} />
+          <button className="btn block" disabled={np.length < 6} onClick={() => cambiar(u)}><I n="check" />Guardar nueva contraseña</button></div>}
       </div>))}
     </div>}
 
